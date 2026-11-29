@@ -1,0 +1,34 @@
+{
+	"name": "metadataDatasetTargetADLS02",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "MetaDataLS02",
+			"type": "LinkedServiceReference"
+		},
+		"parameters": {
+			"target_path": {
+				"type": "string"
+			},
+			"file_name": {
+				"type": "string"
+			}
+		},
+		"annotations": [],
+		"type": "Parquet",
+		"typeProperties": {
+			"location": {
+				"type": "AzureBlobFSLocation",
+				"fileName": {
+					"value": "@dataset().file_name",
+					"type": "Expression"
+				},
+				"fileSystem": {
+					"value": "@dataset().target_path",
+					"type": "Expression"
+				}
+			},
+			"compressionCodec": "snappy"
+		},
+		"schema": []
+	}
+}
