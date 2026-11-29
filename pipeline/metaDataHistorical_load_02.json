@@ -17,7 +17,7 @@
 				"typeProperties": {
 					"source": {
 						"type": "SqlServerSource",
-						"sqlReaderQuery": "SELECT [source_schema]\n      ,[source_table]\n      ,[target_location]\n      ,[target_schema]\n      ,[target_table]\n      ,[is_active]\n      ,[load_type]\n  FROM [BankingDB].[ctrl].[LOAD_CONTROL] WHERE is_active = 1 and load_type =\"HISTORICAL\"\n",
+						"sqlReaderQuery": "SELECT [source_schema]\n      ,[source_table]\n      ,[target_location]\n      ,[target_schema]\n      ,[target_table]\n      ,[is_active]\n      ,[load_type]\n  FROM [BankingDB].[ctrl].[LOAD_CONTROL] WHERE is_active = 1 and load_type ='HISTORICAL'\n",
 						"queryTimeout": "02:00:00",
 						"partitionOption": "None"
 					},
@@ -50,7 +50,14 @@
 						{
 							"name": "Copy data1",
 							"type": "Copy",
-							"dependsOn": [],
+							"dependsOn": [
+								{
+									"activity": "Get max sys_Updated_At",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
 							"policy": {
 								"timeout": "0.12:00:00",
 								"retry": 0,
@@ -108,10 +115,96 @@
 										"target_path": {
 											"value": "@item().target_location",
 											"type": "Expression"
+										},
+										"file_name": {
+											"value": "@concat(item().source_table, '_', formatDateTime(utcNow(), 'yyyyMMdd_HHmmss'), '.parquet')\r\n\r\n\r\n",
+											"type": "Expression"
 										}
 									}
 								}
 							]
+						},
+						{
+							"name": "Get max sys_Updated_At",
+							"type": "Lookup",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlServerSource",
+									"sqlReaderQuery": {
+										"value": "select max(sys_updated_at) AS watermark_value ,'@{item().source_table}' AS table_name from  @{item().Source_schema}.@{item().source_table}",
+										"type": "Expression"
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"dataset": {
+									"referenceName": "metaDataDrivenDataset",
+									"type": "DatasetReference",
+									"parameters": {
+										"Source_schema": {
+											"value": "@item().Source_schema",
+											"type": "Expression"
+										},
+										"Source_table": {
+											"value": "@item().source_table",
+											"type": "Expression"
+										}
+									}
+								},
+								"firstRowOnly": true
+							}
+						},
+						{
+							"name": "Stored procedure1",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "Copy data1",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[ctrl].[usp_update_watermark]",
+								"storedProcedureParameters": {
+									"table_name": {
+										"value": {
+											"value": "@activity('Get max sys_Updated_At').output.firstRow.table_name",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"watermark_value": {
+										"value": {
+											"value": "@activity('Get max sys_Updated_At').output.firstRow.watermark_value",
+											"type": "Expression"
+										},
+										"type": "DateTime"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "SqlServer1",
+								"type": "LinkedServiceReference"
+							}
 						}
 					]
 				}
